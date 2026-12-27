@@ -6,8 +6,9 @@ import os
 import argparse
 from typing import NamedTuple
 from pathlib import Path
-import ConfigDb 
 
+import ConfigDb 
+import VideoDisp
 
 import cv2
 import numpy as np
@@ -30,24 +31,20 @@ class Frames(NamedTuple):
 
 def extract_motion_fd(video_path, outfile):
     cap = cv2.VideoCapture(video_path)
-    with open(outfile, "wb") as videofile:
-        previous = None
-        current = None
+    ret, frame = cap.read()
+    if ret:
+        cap.release()
+        return
 
-        ret, frame = cap.read()
-        if not ret:
-            cap.release()
-            return
+    current = Frames(
+        frame=frame,
+        grey=cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY),
+        diffrence=None,
+        threshold=None,
+    )
 
-        current = Frames(
-            frame=frame,
-            grey=cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY),
-            diffrence=None,
-            threshold=None,
-        )
-
-        if videofile:
-            videofile.write(current.frame)
+    if videofile:
+        videofile.write(current.frame)
 
         while ret:
             ret, current_frame = cap.read()
@@ -76,7 +73,7 @@ def extract_motion_fd(video_path, outfile):
             if cv2.waitKey(40) == 27:
              break
 
-            previous = current
+        previous = current
 
     cv2.destroyAllWindows()
     cap.release()
@@ -84,6 +81,9 @@ def extract_motion_fd(video_path, outfile):
 
 def main(input_path, outfile, options):
     print(input_path, outfile)
+    vid=VideoDisp()
+    vid.Start()
+
     if input_path == 0:
         extract_motion_fd(0, outfile)
     else:
@@ -107,6 +107,12 @@ if __name__ == "__main__":
         nargs="?",
         help="Camera id number or input file path to process",
     )
+    parser.add_argument("--config", help="Path to a JSON configuration file")
+    parser.add_argument(
+        "--input",
+        nargs="?",
+        help="Camera id number or input file path to process",
+    )
     parser.add_argument(
         "--output",
         nargs="?",
@@ -118,49 +124,50 @@ if __name__ == "__main__":
         help="Verbose output",
     )
 
-    options = {}
-    home_dir = Path.home()
-    configPath = home_dir + "irconfig.json"
-
-    parser.set_defaults(**options)
     args = parser.parse_args()
     saveConfig = False
 
     config.register_callback("verbose", verbose_callback)
 
-    # Set some defaults 
-    config.create_value("input", 0) # camera or video file input
-    config.create_value("verbose", False) # extra debugging output
-    # where to save video output
+    # Set defaults.
+    config.create_value("input", 0)
+    config.create_value("verbose", False)
     video_output_path = current_dir + "/motion_extraction/output.avi"
     config.create_value("output", video_output_path)
     config.create_value("configPath", None)
     config.create_value("saveConfig", False)
+    configPath = str(Path.home() / "irconfig.json")
 
-    if args.config != None:
+    if args.config is not None:
         configPath = args.config
         config.load_from_json(configPath)
         config.create_value("configPath", configPath)
         config.create_value("saveConfig", True)
+        saveConfig = True
 
-    # collect arguments and update the config file
-    if args.input != None and args.input != options["input"]:
-        config.update_value("input", args.input)
-        config.update_value("saveConfig", True)
+    options = {
+        "input": 0,
+        "output": video_output_path,
+        "verbose": False,
+    }
 
-    if args.output != None and args.output != options["output"]:            options["output"] = args.output
+    if args.input is not None:
+        input_value = args.input
+        if input_value.isdigit():
+            input_value = int(input_value)
+        options["input"] = input_value
+        config.update_value("input", input_value)
+        saveConfig = True
+
+    if args.output is not None:
+        options["output"] = args.output
         config.update_value("output", args.output)
-        config.update_value("saveConfig", True)
-    
-    if args.verbose != options["verbose"]:
-        options["verbose"] = args.verbose
-        config.update_value("verbose", args.output)
-        config.update_value("saveConfig", True)
-        
-    # Save config after parsing, if the user supplied one
-    if saveConfig:
-        config.save_to_json(configPath)
+        saveConfig = True
+
+    if args.verbose:
+        options["verbose"] = True
+        config.update_value("verbose", True)
+        saveConfig = True
 
     main(options["input"], options["output"], options)
-
-
+    

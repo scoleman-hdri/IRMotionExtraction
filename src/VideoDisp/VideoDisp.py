@@ -10,6 +10,9 @@ from typing import Any, Optional
 
 from ConfigDb import ConfigDb
 
+global disp_brightness 
+global mask_threashold 
+global brightness_boost
 
 class FrameColorSpace(Enum):
     BGR = "BGR"

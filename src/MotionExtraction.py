@@ -13,6 +13,9 @@ from VideoDisp.VideoDisp import VideoDisp
 import cv2
 import numpy as np
 
+disp_brightness = 0
+mask_threashold = 0
+brightness_boost = 0
 threshold = 0
 
 def verbose_callback(key, value):
@@ -27,9 +30,10 @@ class Frames(NamedTuple):
 
 def extract_motion_fd(video_path, outfile):
     cap = cv2.VideoCapture(video_path)
-    with open(outfile, "wb") as videofile:
-        previous = None
-        current = None
+    ret, frame = cap.read()
+    if ret:
+        cap.release()
+        return
 
         ret, frame = cap.read()
         if not ret:
@@ -108,6 +112,12 @@ if __name__ == "__main__":
         nargs="?",
         help="Camera id number or input file path to process",
     )
+    parser.add_argument("--config", help="Path to a JSON configuration file")
+    parser.add_argument(
+        "--input",
+        nargs="?",
+        help="Camera id number or input file path to process",
+    )
     parser.add_argument(
         "--output",
         nargs="?",
@@ -138,12 +148,14 @@ if __name__ == "__main__":
     config.create_value("output", video_output_path)
     config.create_value("configPath", None)
     config.create_value("saveConfig", False)
+    configPath = str(Path.home() / "irconfig.json")
 
     if args.config != None:
         configPath = args.config
         config.load_from_json(configPath)
         config.create_value("configPath", configPath)
         config.create_value("saveConfig", True)
+        saveConfig = True
 
     # collect arguments and update the config file
     if args.input != None and args.input != options["input"]:
@@ -164,6 +176,6 @@ if __name__ == "__main__":
     if saveConfig:
         config.save_to_json(configPath)
 
-    main()
+    main(options["input"], options["output"], options)
 
 
